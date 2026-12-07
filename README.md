@@ -59,13 +59,13 @@ Node.js22.13이상. `npm ci` 후 `npm run db:generate`로 스키마 변경 시�
 
 ## 검증
 
-캐릭터·이동·도착·정산·황금열쇠 연출 추가 후 `node --experimental-strip-types --test tests/game.test.ts tests/pages.test.ts tests/dice.test.ts tests/presentation.test.ts`의46개 테스트와 TypeScript 검사를 통과했습니다. 40경기 6,859개 행동의 규칙 검사를 포함합니다. 격리된 Chrome의 두 참가자 화면에서 이동 순서·도착·구입·은행 납부·상대방 정산·월급·카드 뒤집기·우주여행·건너뛰기·390×844 모바일·동작 줄이기·새로고침을 검증합니다. 화면 검사는 실제 게임 엔진과 테스트용 API 상태를 사용합니다.
+캐릭터·이동·도착·정산·황금열쇠 연출 추가 후 `node --experimental-strip-types --test tests/game.test.ts tests/pages.test.ts tests/dice.test.ts tests/presentation.test.ts`의46개 테스트와 TypeScript 검사를 통과했습니다. 40경기 6,859개 행동의 규칙 검사를 포함합니다. 격리된 Chrome의 두 참가자 화면에서 이동 순서·도착·구입·은행 납부·상대방 정산·월급·카드 뒤집기·우주여행·건너뛰기·390×844 모바일·동작 줄이기·새로고침을 확인했습니다. 화면 검사는 실제 게임 엔진과 테스트용 API 상태를 사용합니다.
 
 GitHub Pages 추가 검증: `node --experimental-strip-types --test tests/game.test.ts tests/pages.test.ts`로 총27개 테스트를 통과했습니다. Pages 하위 주소·초대 URL 유지, 허용 출처, Authorization 사전 요청과 오류 응답의 CORS를 검사합니다.
 
 - `node --experimental-strip-types --test tests/game.test.ts`: 23개 테스트 통과. 자동40경기의6,859번 행동 검사 포함.
 - `node tests/api.mjs http://127.0.0.1:5173`: 실제 로컬 Worker·D1에서36개 API 검사 통과. 동시3명 입장,4명 게임, 동시변경1회만 성공, 재접속·방 간 격리·위조 토큰 거부·정보 비노출 확인.
 - TypeScript 검사와 배포 빌드를 수행합니다.
-- 브라우저 자동 제어 연결이 제한되어 클릭·모바일 화면의 시각적 검증은 완료하지 못했습니다. HTTP200과 첫 화면의 게임판·입장 폼 응답은 확인했습니다.
+- 내장 브라우저 연결이 제한되어 별도의 Chrome 테스트로 위 연출을 확인했습니다. 전체 게임의 모든 화면을 다시 확인한 것은 아닙니다.
 
 규칙 검증은 구현의 일관성을 확인한 것이며, 미확인 공식 데이터의 정확성을 증명하지 않습니다.
