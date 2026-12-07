@@ -8,6 +8,10 @@ GitHub Pages 화면 갱신: `npm run build:pages` 후 `docs/`를 함께 커밋�
 
 2~4명이 방 코드로 모이는 비공식 웹 게임입니다. 방장이 방을 만들면 생성되는 8자리 코드를 친구가 입력합니다. 모두 자료 안내를 확인하고 준비하면 방장이 시작합니다.
 
+## 주사위 연출
+
+주사위를 누르면 화면 중앙에서 3D 주사위가 빠르게 회전한 뒤 하나씩 멈추고, 합계와 더블을 강조합니다. 같은 방의 다른 참가자에게도 새 굴림이 표시됩니다. 연출 중 중복 조작은 차단하며, Esc 또는 결과 바로 보기로 건너뛸 수 있습니다. 동작 줄이기 설정에서는 짧은 결과 표시를 사용합니다. 새로고침으로 지난 굴림을 다시 재생하지 않으며, 기존 진행 중인 방도 유지됩니다.
+
 ## 구현 범위
 
 - 40칸 보드, 증서29장, 황금열쇠30장
@@ -50,6 +54,8 @@ Node.js22.13이상. `npm ci` 후 `npm run db:generate`로 스키마 변경 시�
 처음 한 번 로컬 DB에 마이그레이션을 적용합니다. 배포는 Sites 워크플로를 사용하며 .openai/hosting.json의 project_id는 기존 사이트 식별자입니다. 새 사이트에는 새 식별자를 등록해야 합니다.
 
 ## 검증
+
+주사위 연출 추가 후 `node --experimental-strip-types --test tests/game.test.ts tests/pages.test.ts tests/dice.test.ts`의35개 테스트와 TypeScript 검사를 통과했습니다. 격리된 Chrome 테스트에서 순차 정지·결과·더블·친구 화면·중복 클릭·390×844 모바일·동작 줄이기 설정을 확인했고 콘솔 오류는 없었습니다. 이 화면 검증은 테스트용 게임 상태를 사용했습니다.
 
 GitHub Pages 추가 검증: `node --experimental-strip-types --test tests/game.test.ts tests/pages.test.ts`로 총27개 테스트를 통과했습니다. Pages 하위 주소·초대 URL 유지, 허용 출처, Authorization 사전 요청과 오류 응답의 CORS를 검사합니다.
 

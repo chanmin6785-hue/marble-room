@@ -1,10 +1,11 @@
 import { BOARD, KEYS, money } from './data.ts';
+import type {DiceRollEvent} from './dice-presentation.ts';
 export class GameError extends Error { status:number;constructor(message:string,status=400){super(message);this.status=status;} }
 export type Player={id:string;name:string;color:number;ready:boolean;consent:boolean;cash:number;pos:number;laps:number;island:number;flight:boolean;cards:number[];debt:number;dueLap:number;loanUsed:boolean;out:boolean};
 export type Estate={owner:string;villa:number;building:number;hotel:number};
 type Effect={t:string;from?:string;to?:string;amount?:number;kind?:string;target?:number;steps?:number;salary?:boolean;free?:boolean;card?:number};
 type Decision={kind:'auction'|'talent'|'loan'|'trade';by:string;amount?:number;target?:string;card?:number;votes:Record<string,boolean>};
-export type State={code:string;host:string;players:Player[];stage:'lobby'|'draft'|'auction'|'build'|'play'|'ended';phase:1|2;mode:'ordinary'|'option';minutes:number;created:number;deadline:number;turn:number;step:string;double:boolean;dice:number[];estates:Record<number,Estate>;deck:number[];effects:Effect[];payment:Effect|null;decision:Decision|null;auction:{ids:number[];offers:Record<string,boolean>}|null;built:string[];fund:number;lastCard:number|null;history:{id:number;text:string}[];seq:number;ranking:{id:string;total:number}[];closed:boolean};
+export type State={code:string;host:string;players:Player[];stage:'lobby'|'draft'|'auction'|'build'|'play'|'ended';phase:1|2;mode:'ordinary'|'option';minutes:number;created:number;deadline:number;turn:number;step:string;double:boolean;dice:number[];lastRoll?:DiceRollEvent;estates:Record<number,Estate>;deck:number[];effects:Effect[];payment:Effect|null;decision:Decision|null;auction:{ids:number[];offers:Record<string,boolean>}|null;built:string[];fund:number;lastCard:number|null;history:{id:number;text:string}[];seq:number;ranking:{id:string;total:number}[];closed:boolean};
 export type Action={type:string;[key:string]:unknown};
 export type RNG=(n:number)=>number;
 export const secureRandom:RNG=(n)=>{ const a=new Uint32Array(1);const lim=Math.floor(4294967296/n)*n;do{crypto.getRandomValues(a);}while(a[0]>=lim);return a[0]%n; };
@@ -131,7 +132,7 @@ export function act(input:State,id:string,a:Action,rng:RNG=secureRandom,now=Date
  if(a.type==='escape'){requireGame(s.step==='roll'&&p.island>0,'무인도에서 내 차례 시작에 사용하세요.');returnCard(s,p,3);p.island=0;return s;}
  if(a.type==='fly'){requireGame(s.step==='flight'&&p.flight,'우주여행 차례가 아닙니다.');const target=Number(a.tile);requireGame(Number.isInteger(target)&&target>=0&&target<40&&target!==30,'우주여행 이외의 목적지를 선택해 주세요.');p.flight=false;pushMove(s,id,target);drain(s);return s;}
  if(a.type==='roll'){
-  requireGame(s.step==='roll','지금은 주사위를 굴릴 수 없습니다.');s.dice=roll(rng);s.lastCard=null;log(s,`${p.name} 님의 주사위 ${s.dice.join(' + ')}`);const isDouble=s.dice[0]===s.dice[1];
+  requireGame(s.step==='roll','지금은 주사위를 굴릴 수 없습니다.');s.dice=roll(rng);s.lastCard=null;log(s,`${p.name} 님의 주사위 ${s.dice.join(' + ')}`);s.lastRoll={id:s.seq,playerId:id,dice:[...s.dice]};const isDouble=s.dice[0]===s.dice[1];
   if(p.island){if(isDouble){p.island=0;s.step='roll';log(s,'더블로 무인도 탈출! 이동할 주사위를 다시 굴려 주세요.');}else{p.island--;s.double=false;s.step='end';log(s,`무인도 대기 ${3-p.island}/3회`);}return s;}
   s.double=isDouble;s.effects.push({t:'move',from:id,steps:s.dice[0]+s.dice[1],salary:true},{t:'land',from:id});drain(s);return s;
  }
