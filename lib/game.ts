@@ -23,7 +23,7 @@ export function buildingCost(id:number,e:Estate){const c=BOARD[id].cost;return c
 export function asset(s:Pick<State,'estates'>,p:Player){return p.cash-p.debt+Object.entries(s.estates).reduce((v,[k,e])=>v+(e.owner===p.id?BOARD[+k].price+buildingCost(+k,e):0),0);}
 export function toll(s:Pick<State,'estates'|'phase'>,id:number){const t=BOARD[id],e=s.estates[id];if(!e||s.phase===1)return 0;if(!t.cost.length)return t.rent[0];if(!e.villa&&!e.building&&!e.hotel)return t.rent[0];return (e.villa?t.rent[e.villa]:0)+e.building*t.rent[3]+e.hotel*t.rent[4];}
 export const unsold=(s:Pick<State,'estates'>)=>BOARD.filter(t=>t.type==='city'&&!s.estates[t.id]);
-function finish(s:State){s.stage='ended';s.ranking=s.players.map(p=>({id:p.id,total:p.out?0:asset(s,p)})).sort((a,b)=>b.total-a.total);s.effects=[];s.payment=null;s.decision=null;log(s,'게임이 끝났습니다. 최종 자산을 확인하세요.');}
+function finish(s:State){s.stage='ended';s.ranking=s.players.map(p=>({id:p.id,total:p.out?0:asset(s,p)})).sort((a,b)=>Number(player(s,a.id).out)-Number(player(s,b.id).out)||b.total-a.total);s.effects=[];s.payment=null;s.decision=null;log(s,'게임이 끝났습니다. 최종 자산을 확인하세요.');}
 function second(s:State){s.phase=2;s.stage='build';s.turn=s.players.findIndex(p=>!p.out);s.built=[];s.step='roll';s.double=false;log(s,'후반전 시작 전 초기 건설을 합니다. 각자 건설 후 준비를 마쳐 주세요.');}
 function next(s:State){if(active(s).length<=1){finish(s);return;}s.turn=(s.turn+1)%s.players.length;while(s.players[s.turn].out)s.turn=(s.turn+1)%s.players.length;s.step=s.players[s.turn].flight?'flight':'roll';s.double=false;s.dice=[];s.lastCard=null;}
 function endTurn(s:State){if(s.double){s.step='roll';s.double=false;}else next(s);}
