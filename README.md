@@ -1,5 +1,11 @@
 # MARBLE ROOM · 부루마불 온라인
 
+**[GitHub에서 게임 바로 실행](https://chanmin6785-hue.github.io/marble-room/)**
+
+GitHub Pages가 게임 화면을 제공하며, 방 코드 멀티플레이는 기존 Worker·D1 게임 서버와 연결합니다. 별도 설치나 로그인 없이 브라우저에서 시작할 수 있습니다.
+
+GitHub Pages 화면 갱신: `npm run build:pages` 후 `docs/`를 함께 커밋합니다. Pages 게시 경로는 `main` 브랜치의 `/docs`입니다.
+
 2~4명이 방 코드로 모이는 비공식 웹 게임입니다. 방장이 방을 만들면 생성되는 8자리 코드를 친구가 입력합니다. 모두 자료 안내를 확인하고 준비하면 방장이 시작합니다.
 
 ## 구현 범위
@@ -31,7 +37,7 @@
 
 방은 생성 후24시간 유지됩니다. 접속 토큰은 탭의 sessionStorage에 저장하므로 **같은 탭 새로고침**으로 복구할 수 있습니다. 탭을 닫거나 저장소를 지우거나 기기를 바꾸면 같은 말로 복귀할 수 없습니다. 접속이 끊긴 참가자를 자동으로 파산시키거나 방장이 임의 조작하는 기능은 없습니다.
 
-Sites의 사이트 공개 범위와 방 코드는 별개입니다. 친구가 외부에서 접속하려면 사이트의 방문 권한도 있어야 합니다. 공개 사이트에서도 방 상태는 방 코드와 참가 토큰으로 제한합니다.
+게임 서버는 GitHub Pages에서 친구들이 접속할 수 있도록 공개하며, 방 상태는 방 코드와 참가 토큰으로 제한합니다. API의 브라우저 교차 출처 접근은 이 GitHub 계정의 Pages 출처만 허용합니다.
 
 ## 로컬 실행
 
@@ -44,6 +50,8 @@ Node.js22.13이상. `npm ci` 후 `npm run db:generate`로 스키마 변경 시�
 처음 한 번 로컬 DB에 마이그레이션을 적용합니다. 배포는 Sites 워크플로를 사용하며 .openai/hosting.json의 project_id는 기존 사이트 식별자입니다. 새 사이트에는 새 식별자를 등록해야 합니다.
 
 ## 검증
+
+GitHub Pages 추가 검증: `node --experimental-strip-types --test tests/game.test.ts tests/pages.test.ts`로 총27개 테스트를 통과했습니다. Pages 하위 주소·초대 URL 유지, 허용 출처, Authorization 사전 요청과 오류 응답의 CORS를 검사합니다.
 
 - `node --experimental-strip-types --test tests/game.test.ts`: 23개 테스트 통과. 자동40경기의6,859번 행동 검사 포함.
 - `node tests/api.mjs http://127.0.0.1:5173`: 실제 로컬 Worker·D1에서36개 API 검사 통과. 동시3명 입장,4명 게임, 동시변경1회만 성공, 재접속·방 간 격리·위조 토큰 거부·정보 비노출 확인.
