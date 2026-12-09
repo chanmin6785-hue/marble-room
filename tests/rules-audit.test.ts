@@ -4,7 +4,7 @@ import {BOARD,KEYS} from '../lib/data.ts';
 import {act,addPlayer,createState,newPlayer,toll,canManageBuildings,type State} from '../lib/game.ts';
 import {acceptedRange,uniformBelow,rollDice} from '../lib/random.ts';
 const dice=(a=1,b=2)=>{let i=0;return()=>[a,b][i++]-1;};
-function game(count=2,option=false){let s=createState('ABCDEFGH',newPlayer('p0','방장',0));for(let i=1;i<count;i++)addPlayer(s,newPlayer('p'+i,'친구'+i,i));s=act(s,'p0',{type:'settings',mode:option?'option':'ordinary',minutes:0});for(const p of s.players)s=act(s,p.id,{type:'ready',consent:true});return act(s,'p0',{type:'start'},()=>0);}
+function game(count=2,option=false){let s=createState('ABCDEFGH',newPlayer('p0','방장',0));for(let i=1;i<count;i++)addPlayer(s,newPlayer('p'+i,'친구'+i,i));s=act(s,'p0',{type:'settings',mode:option?'option':'ordinary',minutes:0});for(const p of s.players)s=act(s,p.id,{type:'ready',consent:true});s=act(s,'p0',{type:'start'},()=>0);s.players.forEach(p=>p.developmentTravel=40);return s;}
 function land(s:State,tile:number){s.players[0].pos=(tile-3+40)%40;s.turn=0;s.step='roll';s.double=false;return act(s,'p0',{type:'roll'},dice());}
 
 test('every estate and legal building combination charges on BOTH visits, exactly once per arrival',()=>{
@@ -24,8 +24,8 @@ test('every estate and legal building combination charges on BOTH visits, exactl
  }
  console.log('Estate/combination/revisit cases:',visits);
 });
-test('all 29 city deeds are free in opening and on your own land; later rent starts for every deed',()=>{
- for(const t of BOARD.filter(t=>t.type==='city'))for(const own of ['p0','p1']){let s=game();s.estates[t.id]={owner:own,villa:0,building:0,hotel:0};const cash=s.players[1].cash;s=land(s,t.id);assert.equal(s.payment,null);assert.equal(toll(s,t.id),0);assert.equal(s.players[1].cash,cash);if(own==='p0'){s.phase=2;s=land(s,t.id);assert.equal(s.players[1].cash,cash);}}
+test('all 29 city deeds are free before the owner unlocks and on your own land',()=>{
+ for(const t of BOARD.filter(t=>t.type==='city'))for(const own of ['p0','p1']){let s=game();s.players.forEach(p=>p.developmentTravel=0);s.estates[t.id]={owner:own,villa:0,building:0,hotel:0};const cash=s.players[1].cash;s=land(s,t.id);assert.equal(s.payment,null);assert.equal(toll(s,t.id),0);assert.equal(s.players[1].cash,cash);if(own==='p0'){s.phase=2;s=land(s,t.id);assert.equal(s.players[1].cash,cash);}}
 });
 test('arrival at your own city permits construction before ending; other owned cities also work',()=>{
  let s=game();s.phase=2;s.estates[3]={owner:'p0',villa:0,building:0,hotel:0};s.estates[6]={owner:'p0',villa:0,building:0,hotel:0};s=land(s,3);assert.equal(s.step,'end');assert(canManageBuildings(s,'p0'));
@@ -35,7 +35,7 @@ test('arrival at your own city permits construction before ending; other owned c
 test('construction respects opening, decisions, payment, ownership, stock, funds and travel turns',()=>{
  for(const step of ['roll','end','flight','buy']){let s=game();s.phase=2;s.step=step;s.estates[6]={owner:'p0',villa:0,building:0,hotel:0};assert(canManageBuildings(s,'p0'));s=act(s,'p0',{type:'build',tile:6,building:'villa'});assert.equal(s.estates[6].villa,1);}
  const stock=game();stock.phase=2;stock.players[0].cash=1e9;for(const t of BOARD.filter(t=>t.cost.length&&t.id!==6).slice(0,21))stock.estates[t.id]={owner:'p1',villa:0,building:0,hotel:1};stock.estates[6]={owner:'p0',villa:0,building:0,hotel:0};assert.throws(()=>act(stock,'p0',{type:'build',tile:6,building:'hotel'}));
- const s=game();s.estates[6]={owner:'p0',villa:0,building:0,hotel:0};assert.throws(()=>act(s,'p0',{type:'build',tile:6,building:'hotel'}));s.phase=2;s.players[0].cash=0;assert.throws(()=>act(s,'p0',{type:'build',tile:6,building:'hotel'}));s.players[0].cash=1e9;assert.throws(()=>act(s,'p0',{type:'build',tile:3,building:'hotel'}));s.payment={t:'charge',from:'p0',amount:1,kind:'bank'};assert(!canManageBuildings(s,'p0'));assert.throws(()=>act(s,'p0',{type:'build',tile:6,building:'hotel'}));
+ const s=game();s.players[0].developmentTravel=0;s.estates[6]={owner:'p0',villa:0,building:0,hotel:0};assert.throws(()=>act(s,'p0',{type:'build',tile:6,building:'hotel'}));s.phase=2;s.players[0].developmentTravel=40;s.players[0].cash=0;assert.throws(()=>act(s,'p0',{type:'build',tile:6,building:'hotel'}));s.players[0].cash=1e9;assert.throws(()=>act(s,'p0',{type:'build',tile:3,building:'hotel'}));s.payment={t:'charge',from:'p0',amount:1,kind:'bank'};assert(!canManageBuildings(s,'p0'));assert.throws(()=>act(s,'p0',{type:'build',tile:6,building:'hotel'}));
 });
 test('insufficient rent cannot be skipped and paying after a sale resumes the same visit',()=>{
  let s=game();s.phase=2;s.players[0].cash=1000;s.estates[3]={owner:'p1',villa:0,building:0,hotel:0};s.estates[6]={owner:'p0',villa:1,building:0,hotel:0};s=land(s,3);assert.equal(s.payment?.amount,4000);assert.throws(()=>act(s,'p0',{type:'end'}));assert.throws(()=>act(s,'p0',{type:'pay'}));s=act(s,'p0',{type:'sellBuilding',tile:6,building:'villa'});const before=s.players[1].cash;s=act(s,'p0',{type:'pay'});assert.equal(s.players[1].cash,before+4000);assert.equal(s.payment,null);assert.throws(()=>act(s,'p0',{type:'pay'}));
@@ -56,7 +56,7 @@ test('option-game drafting follows the printed back-and-forth order, including r
  let s=game(4,true);const order=[];for(let i=0;i<12;i++){order.push(s.turn);const tile=BOARD.find(t=>t.type==='city'&&t.id!==39&&!s.estates[t.id])!;s=act(s,s.players[s.turn].id,{type:'draftBuy',tile:tile.id});}assert.deepEqual(order,[0,1,2,3,3,2,1,0,0,1,2,3]);
 });
 test('auction can leave a bank deed, and its later purchase leaves rent active',()=>{
- let s=game();s.stage='auction';s.auction={ids:[3],offers:{}};s=act(s,'p0',{type:'auctionOffer',yes:false});s=act(s,'p1',{type:'auctionOffer',yes:false});assert.equal(s.stage,'build');s=act(s,'p0',{type:'built'});s=act(s,'p1',{type:'built'});s=land(s,3);s=act(s,'p0',{type:'buy'});assert.equal(s.stage,'play');assert.equal(s.phase,2);
+ let s=game();s.stage='auction';s.auction={ids:[3],offers:{}};s=act(s,'p0',{type:'auctionOffer',yes:false});s=act(s,'p1',{type:'auctionOffer',yes:false});assert.equal(s.stage,'play');s=land(s,3);s=act(s,'p0',{type:'buy'});assert.equal(s.stage,'play');assert.equal(s.phase,2);
 });
 test('bankruptcy cannot erase another player’s pending payment or decision; initial building never gets stuck',()=>{
  let s=game(3);s.phase=2;s.players[1].cash=0;s.turn=1;s.players[1].pos=0;s.estates[3]={owner:'p0',villa:0,building:0,hotel:0};s=act(s,'p1',{type:'roll'},dice());assert.throws(()=>act(s,'p0',{type:'concede'}));assert.throws(()=>act(s,'p2',{type:'concede'}));assert.equal(s.payment?.from,'p1');s=act(s,'p1',{type:'concede'});assert.equal(s.payment,null);assert.equal(s.turn,2);
