@@ -4,7 +4,7 @@ import {BOARD,KEYS} from '../lib/data.ts';
 import {act,addPlayer,createState,newPlayer,toll,canManageBuildings,type State} from '../lib/game.ts';
 import {acceptedRange,uniformBelow,rollDice} from '../lib/random.ts';
 const dice=(a=1,b=2)=>{let i=0;return()=>[a,b][i++]-1;};
-function game(count=2,option=false){let s=createState('ABCDEFGH',newPlayer('p0','방장',0));for(let i=1;i<count;i++)addPlayer(s,newPlayer('p'+i,'친구'+i,i));s=act(s,'p0',{type:'settings',mode:option?'option':'ordinary',minutes:0});for(const p of s.players)s=act(s,p.id,{type:'ready',consent:true});s=act(s,'p0',{type:'start'},()=>0);s.players.forEach(p=>p.developmentTravel=40);return s;}
+function game(count=2){let s=createState('ABCDEFGH',newPlayer('p0','방장',0));for(let i=1;i<count;i++)addPlayer(s,newPlayer('p'+i,'친구'+i,i));s=act(s,'p0',{type:'settings',mode:'ordinary',minutes:0});for(const p of s.players)s=act(s,p.id,{type:'ready',consent:true});s=act(s,'p0',{type:'start'},()=>0);s.players.forEach(p=>p.developmentTravel=40);return s;}
 function land(s:State,tile:number){s.players[0].pos=(tile-3+40)%40;s.turn=0;s.step='roll';s.double=false;return act(s,'p0',{type:'roll'},dice());}
 
 test('every estate and legal building combination charges on BOTH visits, exactly once per arrival',()=>{
@@ -52,15 +52,9 @@ test('half-price sale works in opening as well as late game, with buildings incl
 test('last unsold purchase in late game never starts initial construction again',()=>{
  let s=game();s.phase=2;for(const t of BOARD.filter(t=>t.type==='city'&&t.id!==3))s.estates[t.id]={owner:'p1',villa:0,building:0,hotel:0};s=land(s,3);s=act(s,'p0',{type:'buy'});assert.equal(s.stage,'play');assert.equal(s.phase,2);assert.equal(s.step,'end');
 });
-test('option-game drafting follows the printed back-and-forth order, including repeated endpoints',()=>{
- let s=game(4,true);const order=[];for(let i=0;i<12;i++){order.push(s.turn);const tile=BOARD.find(t=>t.type==='city'&&t.id!==39&&!s.estates[t.id])!;s=act(s,s.players[s.turn].id,{type:'draftBuy',tile:tile.id});}assert.deepEqual(order,[0,1,2,3,3,2,1,0,0,1,2,3]);
-});
-test('auction can leave a bank deed, and its later purchase leaves rent active',()=>{
- let s=game();s.stage='auction';s.auction={ids:[3],offers:{}};s=act(s,'p0',{type:'auctionOffer',yes:false});s=act(s,'p1',{type:'auctionOffer',yes:false});assert.equal(s.stage,'play');s=land(s,3);s=act(s,'p0',{type:'buy'});assert.equal(s.stage,'play');assert.equal(s.phase,2);
-});
 test('bankruptcy cannot erase another player’s pending payment or decision; initial building never gets stuck',()=>{
  let s=game(3);s.phase=2;s.players[1].cash=0;s.turn=1;s.players[1].pos=0;s.estates[3]={owner:'p0',villa:0,building:0,hotel:0};s=act(s,'p1',{type:'roll'},dice());assert.throws(()=>act(s,'p0',{type:'concede'}));assert.throws(()=>act(s,'p2',{type:'concede'}));assert.equal(s.payment?.from,'p1');s=act(s,'p1',{type:'concede'});assert.equal(s.payment,null);assert.equal(s.turn,2);
- let b=game(3);b.phase=2;b.stage='build';b=act(b,'p0',{type:'built'});b=act(b,'p1',{type:'concede'});assert.equal(b.turn,2);b=act(b,'p2',{type:'built'});assert.equal(b.stage,'play');
+ let b=game(3);b.phase=2;b.stage='build';b.turn=1;b=act(b,'p1',{type:'concede'});assert.equal(b.turn,2);assert.equal(b.stage,'play');
 });
 test('all 30 keys resolve in BOTH phases without losing cards, money, payment ordering or a legal continuation',()=>{
  for(const phase of [1,2] as const)for(const c of KEYS){let s=game(3);s.phase=phase;s.players.forEach(p=>p.cash=1e8);s.deck=[c.id,...s.deck.filter(id=>id!==c.id)];s=land(s,2);let guard=0;while((s.payment||s.decision||s.step==='buy')&&guard++<30){if(s.payment)s=act(s,s.payment.from!,{type:'pay'});else if(s.decision){if(s.decision.amount===undefined)s=act(s,s.decision.by,{type:'prize',amount:10000});else{const q=s.players.find(p=>p.id!==s.decision!.by&&!s.decision!.votes[p.id])!;s=act(s,q.id,{type:'vote',yes:true});}}else s=act(s,'p0',{type:'skipBuy'});}assert(guard<30,c.name);assert.equal(s.step,'end',c.name);assert.equal(s.deck.length+s.players.reduce((n,p)=>n+p.cards.length,0),30,c.name);}

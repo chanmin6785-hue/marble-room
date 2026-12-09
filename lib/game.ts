@@ -30,10 +30,7 @@ export function toll(s:Pick<State,'estates'|'players'>,id:number){const t=BOARD[
 export function canManageBuildings(s:Pick<State,'stage'|'estates'|'turn'|'players'|'payment'|'decision'>,id:string){return developmentReady(s,id)&&s.players[s.turn]?.id===id&&!s.players.find(p=>p.id===id)?.out&&!s.payment&&!s.decision&&(s.stage==='build'||s.stage==='play');}
 export const unsold=(s:Pick<State,'estates'>)=>BOARD.filter(t=>t.type==='city'&&!s.estates[t.id]);
 function finish(s:State){s.stage='ended';s.ranking=s.players.map(p=>({id:p.id,total:p.out?0:asset(s,p)})).sort((a,b)=>Number(player(s,a.id).out)-Number(player(s,b.id).out)||b.total-a.total);s.effects=[];s.payment=null;s.decision=null;log(s,'게임이 끝났습니다. 최종 자산을 확인하세요.');}
-function second(s:State){const distributing=s.stage==='auction'||s.stage==='draft';s.phase=2;s.stage='play';if(distributing){s.turn=s.players.findIndex(p=>!p.out);s.step=s.players[s.turn].flight?'flight':'roll';s.double=false;}log(s,'증서 배분을 마쳤습니다. 건설·통행료는 각자 첫 땅 취득 후 한 바퀴 완주 시 열립니다.');}
-function advanceBuild(s:State){const remaining=active(s).find(q=>!s.built.includes(q.id));if(remaining)s.turn=s.players.findIndex(q=>q.id===remaining.id);else{s.stage='play';s.turn=s.players.findIndex(q=>!q.out);s.step=s.players[s.turn].flight?'flight':'roll';log(s,'준비를 마쳤습니다. 첫 땅 취득 후 한 바퀴 완주 여부에 따라 건설·통행료가 열립니다.');}}
 function next(s:State){if(active(s).length<=1){finish(s);return;}s.turn=(s.turn+1)%s.players.length;while(s.players[s.turn].out)s.turn=(s.turn+1)%s.players.length;s.step=s.players[s.turn].flight?'flight':'roll';s.double=false;s.dice=[];s.lastCard=null;}
-function advanceDraft(s:State){let direction=s.draftDirection||1;for(let i=0;i<s.players.length*2+2;i++){let turn=s.turn+direction;if(turn<0||turn>=s.players.length){direction=direction===1?-1:1;turn=s.turn;}s.turn=turn;s.draftDirection=direction;const q=s.players[turn];if(!q.out&&unsold(s).some(t=>t.id!==39&&t.price<=q.cash))return;}s.stage='auction';s.auction={ids:unsold(s).map(t=>t.id),offers:{}};}
 function endTurn(s:State){if(s.double){s.step='roll';s.double=false;}else next(s);}
 function pushMove(s:State,id:string,target:number,salary=true,mode:'walk'|'flight'|'teleport'='walk'){s.effects.push({mode,t:'move',from:id,target,salary},{t:'land',from:id});}
 function returnCard(s:State,p:Player,id:number){const i=p.cards.indexOf(id);requireGame(i>=0,'해당 카드를 가지고 있지 않습니다.');p.cards.splice(i,1);s.deck.push(id);}
@@ -78,10 +75,8 @@ function drain(s:State){while(s.effects.length&&!s.payment&&!s.decision&&s.stage
   else if(t.special==='donate')s.effects.unshift({t:'charge',from:p!.id,amount:150000,kind:'fund'});
  }
  }if(!s.payment&&!s.decision&&s.stage!=='ended')s.step='end';}
-function settleAuction(s:State,rng:RNG){const a=s.auction!,id=a.ids[0];let candidates=active(s).filter(p=>a.offers[p.id]&&p.cash>=BOARD[id].price);if(candidates.length>1){while(candidates.length>1){const results=candidates.map(p=>({p,d:roll(rng)}));const max=Math.max(...results.map(r=>r.d[0]+r.d[1]));log(s,'경매 주사위 · '+results.map(r=>`${r.p.name} ${r.d.join('+')}`).join(' / '));candidates=results.filter(r=>r.d[0]+r.d[1]===max).map(r=>r.p);}}
- if(candidates[0])purchase(s,candidates[0],id,false);else log(s,`${BOARD[id].name}: 구입 희망자가 없어 은행에 남깁니다.`);a.ids.shift();a.offers={};if(!a.ids.length){s.auction=null;second(s);}}
-function purchase(s:State,p:Player,id:number,check=true){requireGame(BOARD[id]?.type==='city'&&!s.estates[id],'구입할 수 없는 증서입니다.');requireGame(p.cash>=BOARD[id].price,'현금이 부족합니다.');cash(s,p,-BOARD[id].price,BOARD[id].name+' 증서 구입');s.estates[id]={owner:p.id,villa:0,building:0,hotel:0};if(p.developmentTravel===undefined){p.developmentTravel=0;log(s,p.name+' 님의 첫 땅 취득입니다. 지금부터 한 바퀴(40칸)를 완주하면 건설·통행료 수령이 열립니다.');}log(s,`${p.name} 님이 ${BOARD[id].name}을 ${money(BOARD[id].price)}에 샀습니다.`);if(check&&s.phase===1&&unsold(s).length===0)second(s);}
-function vote(s:State,p:Player,yes:boolean,rng:RNG){const d=s.decision!;requireGame(d,'진행 중인 동의 요청이 없습니다.');requireGame(p.id!==d.by||d.kind==='auction','다른 참가자의 동의가 필요합니다.');d.votes[p.id]=yes;
+function purchase(s:State,p:Player,id:number){requireGame(s.stage==='play'&&s.step==='buy'&&s.players[s.turn]?.id===p.id&&p.pos===id,'말이 도착한 도시에서 자기 차례에만 구입할 수 있습니다.');requireGame(BOARD[id]?.type==='city'&&!s.estates[id],'구입할 수 없는 증서입니다.');requireGame(p.cash>=BOARD[id].price,'현금이 부족합니다.');cash(s,p,-BOARD[id].price,BOARD[id].name+' 증서 구입');s.estates[id]={owner:p.id,villa:0,building:0,hotel:0};if(p.developmentTravel===undefined){p.developmentTravel=0;log(s,p.name+' 님의 첫 땅 취득입니다. 지금부터 한 바퀴(40칸)를 완주하면 건설·통행료 수령이 열립니다.');}log(s,`${p.name} 님이 ${BOARD[id].name}을 ${money(BOARD[id].price)}에 샀습니다.`);if(unsold(s).length===0)s.phase=2;}
+function vote(s:State,p:Player,yes:boolean){const d=s.decision!;requireGame(d,'진행 중인 동의 요청이 없습니다.');requireGame(p.id!==d.by,'다른 참가자의 동의가 필요합니다.');d.votes[p.id]=yes;
  if(d.kind==='trade')requireGame(d.target===p.id,'거래 상대방만 응답할 수 있습니다.');
  if(d.kind==='talent')requireGame(Number.isSafeInteger(d.amount),'상금 제안을 먼저 기다려 주세요.');
  if(!yes){s.decision=null;log(s,`${p.name} 님이 동의하지 않았습니다.`);if(d.kind==='talent'){s.decision={kind:'talent',by:d.by,votes:{}};s.step='talent';}return;}
@@ -89,18 +84,28 @@ function vote(s:State,p:Player,yes:boolean,rng:RNG){const d=s.decision!;requireG
  else if(d.kind==='loan'){const q=player(s,d.by);cash(s,q,d.amount!,'은행 대출');q.debt=d.amount!;q.dueLap=q.laps+3;q.loanUsed=true;s.decision=null;log(s,`${p.name} 님의 동의로 ${q.name} 님이 ${money(d.amount!)}을 대출받았습니다.`);}
  else if(active(s).filter(q=>q.id!==d.by).every(q=>d.votes[q.id])){
   s.decision=null;if(d.kind==='talent'){cash(s,player(s,d.by),d.amount!,'장기자랑 상금');log(s,`장기자랑 상금 ${money(d.amount!)}에 모두 동의했습니다.`);drain(s);}
-  else{s.stage='auction';s.auction={ids:unsold(s).map(t=>t.id),offers:{}};s.double=false;log(s,'남은 증서 경매를 시작합니다. 표시가격에 구입을 신청해 주세요.');}
+
+ }
+}
+function normalizeArrivalRule(s:State){
+ s.mode='ordinary';
+ if(s.decision?.kind==='auction')s.decision=null;
+ if(s.stage==='draft'||s.stage==='auction'||s.stage==='build'){
+  s.stage='play';s.auction=null;s.built=[];
+  if(s.players[s.turn]?.out)s.turn=s.players.findIndex(p=>!p.out);
+  s.step=s.players[s.turn]?.flight?'flight':'roll';s.double=false;
  }
 }
 export function act(input:State,id:string,a:Action,rng:RNG=secureRandom,now=Date.now()):State{
- const s=structuredClone(input);normalizeDevelopment(s);const p=player(s,id);if(s.deadline&&now>=s.deadline&&s.stage!=='ended'){finish(s);return s;}
+ const s=structuredClone(input);normalizeArrivalRule(s);normalizeDevelopment(s);const p=player(s,id);if(s.deadline&&now>=s.deadline&&s.stage!=='ended'){finish(s);return s;}
+ if(['draftBuy','auctionOffer','proposeAuction','built'].includes(a.type))throw new GameError('증서 선택·경매 구입은 사용할 수 없습니다. 말이 해당 도시에 도착하면 구입하세요.');
  if(a.type==='leave'){
   requireGame(s.stage==='lobby','진행 중에는 파산 선언을 이용해 주세요.');s.players=s.players.filter(q=>q.id!==id);if(s.host===id)s.host=s.players[0]?.id||'';if(!s.players.length){s.closed=true;s.stage='ended';}log(s,`${p.name} 님이 나갔습니다.`);return s;
  }
  if(a.type==='ready'){requireGame(s.stage==='lobby','대기실에서만 준비할 수 있습니다.');requireGame(a.consent===true,'자료 확인 안내에 동의해 주세요.');p.consent=true;p.ready=!p.ready;return s;}
- if(a.type==='settings'){requireGame(s.stage==='lobby'&&s.host===id,'방장만 대기실 설정을 바꿀 수 있습니다.');requireGame(a.mode==='ordinary'||a.mode==='option','게임 방식을 확인해 주세요.');requireGame([0,30,60,90,120].includes(Number(a.minutes)),'제한시간을 확인해 주세요.');s.mode=a.mode;s.minutes=Number(a.minutes);s.players.forEach(q=>{q.ready=false;});return s;}
+ if(a.type==='settings'){requireGame(s.stage==='lobby'&&s.host===id,'방장만 대기실 설정을 바꿀 수 있습니다.');requireGame(a.mode==='ordinary','현재 게임은 도시에 직접 도착해서 구입하는 방식만 지원합니다.');requireGame([0,30,60,90,120].includes(Number(a.minutes)),'제한시간을 확인해 주세요.');s.mode='ordinary';s.minutes=Number(a.minutes);s.players.forEach(q=>{q.ready=false;});return s;}
  if(a.type==='start'){
-  requireGame(s.stage==='lobby'&&s.host===id,'방장만 시작할 수 있습니다.');requireGame(s.players.length>=2,'2명 이상이 필요합니다.');requireGame(s.players.every(q=>q.ready&&q.consent),'모두 자료 안내를 확인하고 준비해 주세요.');s.players.forEach(q=>q.cash=(s.players.length===2?5860000:2930000)+(s.mode==='option'?1000000:0));s.deck=shuffle(rng);s.stage=s.mode==='option'?'draft':'play';s.deadline=s.minutes?now+s.minutes*60000:0;log(s,`${s.mode==='option'?'선택게임':'정식놀이'}을 시작합니다. 건설·통행료는 첫 땅 취득 후 한 바퀴 완주부터 가능합니다.`);return s;
+  requireGame(s.stage==='lobby'&&s.host===id,'방장만 시작할 수 있습니다.');requireGame(s.players.length>=2,'2명 이상이 필요합니다.');requireGame(s.players.every(q=>q.ready&&q.consent),'모두 자료 안내를 확인하고 준비해 주세요.');s.players.forEach(q=>q.cash=s.players.length===2?5860000:2930000);s.deck=shuffle(rng);s.stage='play';s.deadline=s.minutes?now+s.minutes*60000:0;log(s,`도시에 도착해서 땅을 구입하는 게임을 시작합니다. 건설·통행료는 첫 땅 취득 후 한 바퀴 완주부터 가능합니다.`);return s;
  }
  requireGame(s.stage!=='lobby'&&s.stage!=='ended','진행 중인 게임이 아닙니다.');requireGame(!p.out,'이미 파산한 참가자입니다.');
  if(s.payment?.kind==='toll'&&s.payment.to&&!developmentReady(s,s.payment.to)&&s.payment.from===id){s.payment=null;log(s,'새 규칙의 한 바퀴 조건이 충족되지 않아 대기 중 통행료를 취소했습니다.');drain(s);return s;}
@@ -109,18 +114,14 @@ export function act(input:State,id:string,a:Action,rng:RNG=secureRandom,now=Date
   requireGame(!s.payment||s.payment.from===id,'다른 참가자의 납부가 끝난 뒤 파산을 선언해 주세요.');
   const was=s.players[s.turn].id===id;bankrupt(s,p);if(active(s).length<=1)return s;
   if(s.payment?.from===id){s.payment=null;drain(s);}
-  if(s.stage==='build'){s.built.push(id);advanceBuild(s);}
-  else if(s.stage==='auction'){if(active(s).every(q=>q.id in s.auction!.offers))settleAuction(s,rng);}
-  else if(s.stage==='draft'){if(was)advanceDraft(s);}
-  else if(was){s.effects=[];s.payment=null;next(s);}return s;
+  if(was){s.effects=[];s.payment=null;next(s);}return s;
  }
- if(a.type==='vote'){requireGame(typeof a.yes==='boolean','동의 여부를 확인해 주세요.');vote(s,p,a.yes,rng);return s;}
+ if(a.type==='vote'){requireGame(typeof a.yes==='boolean','동의 여부를 확인해 주세요.');vote(s,p,a.yes);return s;}
  if(s.decision){
   if(a.type==='prize'){requireGame(s.decision.kind==='talent'&&s.decision.by===id,'장기자랑 참가자만 제안할 수 있습니다.');const amount=Number(a.amount);requireGame(Number.isSafeInteger(amount)&&amount>=0&&amount<=100000000,'상금을 확인해 주세요.');s.decision.amount=amount;s.decision.votes={};return s;}
   if(a.type==='cancelDecision'){requireGame(s.decision.by===id&&s.decision.kind!=='talent','요청자만 취소할 수 있습니다.');s.decision=null;return s;}
   throw new GameError('진행 중인 동의 요청을 먼저 마쳐 주세요.');
  }
- if(a.type==='auctionOffer'){requireGame(s.stage==='auction'&&s.auction,'경매 중이 아닙니다.');requireGame(typeof a.yes==='boolean','구입 여부를 확인해 주세요.');if(a.yes)requireGame(p.cash>=BOARD[s.auction.ids[0]].price,'현금이 부족합니다.');s.auction.offers[id]=a.yes;if(active(s).every(q=>q.id in s.auction!.offers))settleAuction(s,rng);return s;}
  const current=s.players[s.turn];const debtor=s.payment?.from;
  requireGame(id===current.id||id===debtor,'내 차례가 아닙니다.');
  if(a.type==='tradeCard'){const target=String(a.target),card=Number(a.card),amount=Number(a.amount);requireGame([3,13,26].includes(card)&&p.cards.includes(card),'판매 가능한 보유 카드가 아닙니다.');requireGame(active(s).some(q=>q.id===target&&target!==id),'거래 상대를 선택해 주세요.');requireGame(Number.isSafeInteger(amount)&&amount>=0&&amount<=100000000,'판매 금액을 확인해 주세요.');s.decision={kind:'trade',by:id,target,card,amount,votes:{}};return s;}
@@ -142,12 +143,7 @@ export function act(input:State,id:string,a:Action,rng:RNG=secureRandom,now=Date
   throw new GameError('납부를 먼저 해결해 주세요.');
  }
  requireGame(id===current.id,'내 차례가 아닙니다.');
- if(s.stage==='draft'){
-  requireGame(a.type==='draftBuy','구입할 증서를 선택해 주세요.');const tile=Number(a.tile);requireGame(tile!==39,'서울은 마지막 경매로 구입합니다.');purchase(s,p,tile,false);if(unsold(s).every(t=>t.id===39)){s.stage='auction';s.auction={ids:[39],offers:{}};}else advanceDraft(s);return s;
- }
- if(s.stage==='build'){requireGame(a.type==='built','건설을 마치면 준비 완료를 눌러 주세요.');s.built.push(id);advanceBuild(s);return s;}
- requireGame(s.stage==='play','경매 응답을 기다리고 있습니다.');
- if(a.type==='proposeAuction'){requireGame(s.phase===1&&s.step==='roll'&&unsold(s).length>0&&unsold(s).length<=6,'전반전 증서가 6장 이하 남고 주사위를 굴리기 전 제안할 수 있습니다.');s.decision={kind:'auction',by:id,votes:{[id]:true}};return s;}
+ requireGame(s.stage==='play','진행 중인 게임이 아닙니다.');
  if(a.type==='escape'){requireGame(s.step==='roll'&&p.island>0,'무인도에서 내 차례 시작에 사용하세요.');returnCard(s,p,3);p.island=0;return s;}
  if(a.type==='fly'){requireGame(s.step==='flight'&&p.flight,'우주여행 차례가 아닙니다.');const target=Number(a.tile);requireGame(Number.isInteger(target)&&target>=0&&target<40&&target!==30,'우주여행 이외의 목적지를 선택해 주세요.');p.flight=false;pushMove(s,id,target,true,'flight');drain(s);return s;}
  if(a.type==='roll'){
@@ -155,8 +151,8 @@ export function act(input:State,id:string,a:Action,rng:RNG=secureRandom,now=Date
   if(p.island){if(isDouble){p.island=0;s.step='roll';log(s,'더블로 무인도 탈출! 이동할 주사위를 다시 굴려 주세요.');}else{p.island--;s.double=false;s.step='end';log(s,`무인도 대기 ${3-p.island}/3회`);}return s;}
   s.double=isDouble;s.effects.push({t:'move',from:id,steps:s.dice[0]+s.dice[1],salary:true},{t:'land',from:id});drain(s);return s;
  }
- if(a.type==='buy'||a.type==='skipBuy'){requireGame(s.step==='buy','구입할 수 있는 도시에 있지 않습니다.');if(a.type==='buy')purchase(s,p,p.pos);if(s.stage==='play')drain(s);return s;}
+ if(a.type==='buy'||a.type==='skipBuy'){requireGame(s.step==='buy','구입할 수 있는 도시에 있지 않습니다.');if(a.tile!==undefined)requireGame(a.tile===p.pos,'현재 도착한 도시만 구입할 수 있습니다.');if(a.type==='buy')purchase(s,p,p.pos);if(s.stage==='play')drain(s);return s;}
  if(a.type==='end'){requireGame(s.step==='end','도착한 칸의 처리를 먼저 마쳐 주세요.');endTurn(s);return s;}
  throw new GameError('이 상황에서 할 수 없는 행동입니다.');
 }
-export function view(s:State){const {deck,effects,...rest}=s;return {...rest,keyCount:deck.length};}
+export function view(s:State){const state=structuredClone(s);normalizeArrivalRule(state);const {deck,effects,...rest}=state;return {...rest,keyCount:deck.length};}
