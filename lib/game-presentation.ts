@@ -18,17 +18,18 @@ export class GamePresentationController{
  private notify:(frame:GameFrame)=>void;
  private schedule:Schedule;
  private reduced:()=>boolean;
- constructor(notify:(frame:GameFrame)=>void,schedule:Schedule=scheduler,reduced:()=>boolean=()=>false){this.notify=notify;this.schedule=schedule;this.reduced=reduced;}
+ private speed:()=>number;
+ constructor(notify:(frame:GameFrame)=>void,schedule:Schedule=scheduler,reduced:()=>boolean=()=>false,speed:()=>number=()=>1){this.notify=notify;this.schedule=schedule;this.reduced=reduced;this.speed=speed;}
  isBusy(){return !!(this.frame.event||this.frame.dice||this.queue.length);}
  private publish(){this.notify({...this.frame,positions:{...this.frame.positions}});}
  private clear(){this.timers.splice(0).forEach(fn=>fn());}
  private later(fn:()=>void,ms:number){this.timers.push(this.schedule(fn,ms));}
- observe(room:Room){
+ observe(room:Room,actionFloor?:number){
   const events=room.events||[];
-  if(this.room?.code!==room.code){this.clear();this.queue=[];this.room=room;this.seen=events.at(-1)?.id||0;this.frame={key:++this.serial,event:null,dice:null,positions:positions(room),reduced:this.reduced(),phase:'playing'};this.publish();return;}
+  if(this.room?.code!==room.code){this.clear();this.queue=[];this.room=room;this.seen=actionFloor??(events.at(-1)?.id||0);this.frame={key:++this.serial,event:null,dice:null,positions:positions(room),reduced:this.reduced(),phase:'playing'};if(actionFloor===undefined){this.publish();return;}for(const e of [...events].reverse())if(e.id>actionFloor&&e.kind==='move')this.frame.positions[e.playerId]=e.from;this.publish();}
   this.room=room;
   // After a long disconnect, snap to the authoritative board instead of replaying an incomplete journal.
-  if(events.length&&this.seen<events[0].id-1){this.seen=events.at(-1)!.id;this.skipAll();return;}
+  if(events.length&&this.seen<events[0].id-1){if(actionFloor!==undefined){this.clear();this.queue=[];this.seen=Math.max(actionFloor,events[0].id-1);this.frame={...this.frame,event:null,dice:null};}else{this.seen=events.at(-1)!.id;this.skipAll();return;}}
   const fresh=events.filter(e=>e.id>this.seen);
   if(fresh.length){this.seen=fresh.at(-1)!.id;this.queue.push(...fresh.map(e=>structuredClone(e)));}
   for(const p of room.players)if(!(p.id in this.frame.positions))this.frame.positions[p.id]=p.pos;
@@ -43,11 +44,11 @@ export class GamePresentationController{
  }
  cancelWaiting(){if(this.frame.dice?.phase==='waiting'){this.frame.dice=null;this.publish();}}
  private next(){
-  this.clear();const event=this.queue.shift()||null,reduced=this.reduced();
+  this.clear();const event=this.queue.shift()||null,reduced=this.reduced(),factor=reduced?1:Math.max(.25,Math.min(2,this.speed()));
   this.frame={...this.frame,key:++this.serial,event,dice:null,reduced,phase:'playing'};
   if(!event){if(this.room)this.frame.positions=positions(this.room);this.publish();return;}
   if(event.kind==='roll'){
-   const timing=reduced?REDUCED_DICE_TIMING:DICE_TIMING;
+   const timing=reduced?REDUCED_DICE_TIMING:{first:DICE_TIMING.first*factor,second:DICE_TIMING.second*factor,finish:DICE_TIMING.finish*factor};
    this.frame.dice={key:this.serial,event:{id:event.id,playerId:event.playerId,dice:event.dice},name:this.room?.players.find(p=>p.id===event.playerId)?.name||'플레이어',phase:'rolling',timing,reduced};
    this.publish();
    for(const [phase,at] of [['first',timing.first],['revealed',timing.second]] as const)this.later(()=>{if(this.frame.dice){this.frame.dice={...this.frame.dice,phase};this.publish();}},at);
@@ -56,16 +57,17 @@ export class GamePresentationController{
   if(event.kind==='move'){
    const path=movementPath(event.from,event.steps);
    this.frame.positions[event.playerId]=event.from;this.publish();
-   if(reduced||event.mode!=='walk'||!path.length){this.later(()=>{this.frame.positions[event.playerId]=event.to;this.publish();},reduced?0:180);this.later(()=>this.next(),reduced?100:850);}
-   else{const step=Math.min(165,2800/path.length);path.forEach((pos,i)=>this.later(()=>{this.frame.positions[event.playerId]=pos;this.publish();},(i+1)*step));this.later(()=>this.next(),path.length*step+170);}
+   if(reduced||event.mode!=='walk'||!path.length){this.later(()=>{this.frame.positions[event.playerId]=event.to;this.publish();},reduced?0:180*factor);this.later(()=>this.next(),reduced?100:850*factor);}
+   else{const step=Math.min(165,2800/path.length)*factor;path.forEach((pos,i)=>this.later(()=>{this.frame.positions[event.playerId]=pos;this.publish();},(i+1)*step));this.later(()=>this.next(),path.length*step+170*factor);}
    return;
   }
   this.publish();
-  if(event.kind==='key')this.later(()=>{this.frame.phase='reveal';this.publish();},reduced?0:520);
-  this.later(()=>this.next(),reduced?300:event.kind==='key'?2200:event.kind==='money'?1200:1000);
+  if(event.kind==='key')this.later(()=>{this.frame.phase='reveal';this.publish();},reduced?0:520*factor);
+  this.later(()=>this.next(),reduced?300:(event.kind==='key'?2200:event.kind==='money'?1200:1000)*factor);
  }
  // Skipping dice continues to the movement. The global skip goes straight to the latest state.
  skipCurrent(){if(this.frame.dice?.phase==='waiting'){this.cancelWaiting();return;}this.next();}
  skipAll(){this.clear();this.queue=[];this.frame={...this.frame,key:++this.serial,event:null,dice:null,positions:this.room?positions(this.room):{},phase:'playing'};this.publish();}
- dispose(){this.clear();this.queue=[];}
+ activate(){this.publish();}
+ dispose(){this.clear();this.queue=[];this.frame={...this.frame,event:null,dice:null,positions:this.room?positions(this.room):{}};}
 }

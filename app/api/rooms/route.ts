@@ -1,3 +1,4 @@
+import {advanceBot} from '@/lib/bots';
 import { env } from 'cloudflare:workers';
 import { act,addPlayer,createState,newPlayer,view,GameError,secureRandom,type State,type Action } from '@/lib/game';
 import {originAllowed,corsResponse,preflight} from '@/lib/http-policy';
@@ -17,7 +18,7 @@ async function load(code:string){const row=await db().prepare('SELECT code,paylo
 function result(row:Pick<Row,'revision'|'expires'>,s:State,id?:string){return {room:view(s),version:row.revision,expires:row.expires,...(id?{playerId:id}:{})};}
 async function save(row:Row,e:Envelope){const r=await db().prepare('UPDATE rooms SET payload=?,revision=revision+1 WHERE code=? AND revision=?').bind(JSON.stringify(e),row.code,row.revision).run();if(r.meta.changes!==1)throw new GameError('다른 참가자가 먼저 행동했습니다. 화면을 갱신한 뒤 다시 시도해 주세요.',409);return row.revision+1;}
 async function member(req:Request,e:Envelope){const h=await hash(token(req.headers.get('authorization')?.replace(/^Bearer /,'')));const m=e.members.find(m=>m.hash===h);if(!m||!e.game.players.some(p=>p.id===m.id))throw new GameError('방에 다시 입장해 주세요.',403);return m;}
-async function handleGET(req:Request){try{await rate(req,'read',900);const code=roomCode(new URL(req.url).searchParams.get('code'));const {row,envelope:e}=await load(code);const m=await member(req,e);if(e.game.deadline&&Date.now()>=e.game.deadline&&e.game.stage!=='ended'){e.game=act(e.game,m.id,{type:'tick'});row.revision=await save(row,e);}return json(result(row,e.game,m.id));}catch(err){return failure(err);}}
+async function handleGET(req:Request){try{await rate(req,'read',900);const code=roomCode(new URL(req.url).searchParams.get('code'));const {row,envelope:e}=await load(code);const m=await member(req,e);if(e.game.deadline&&Date.now()>=e.game.deadline&&e.game.stage!=='ended'){e.game=act(e.game,m.id,{type:'tick'});row.revision=await save(row,e);}const bot=advanceBot(e.game);if(bot){e.game=bot;try{row.revision=await save(row,e);}catch(err){if(err instanceof GameError&&err.status===409){const latest=await load(code);return json(result(latest.row,latest.envelope.game,m.id));}throw err;}}return json(result(row,e.game,m.id));}catch(err){return failure(err);}}
 async function handlePOST(req:Request){try{
  const origin=req.headers.get('origin');if(origin&&!originAllowed(req))throw new GameError('다른 사이트에서는 요청할 수 없습니다.',403);
  if(!req.headers.get('content-type')?.startsWith('application/json'))throw new GameError('JSON 요청이 필요합니다.',415);

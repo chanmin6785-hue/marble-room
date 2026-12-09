@@ -1,0 +1,10 @@
+'use client';
+import {useLayoutEffect,useRef,useState} from 'react';
+import {recoveryCode} from '@/lib/recovery';
+export type MotionMode='full'|'fast'|'reduced'|'system';
+export function PlayerTools({open,onClose,motion,onMotion,code,token}:{open:boolean;onClose:()=>void;motion:MotionMode;onMotion:(m:MotionMode)=>void;code?:string;token:string}){
+ const ref=useRef<HTMLDialogElement>(null),[reveal,setReveal]=useState(false),[copied,setCopied]=useState(false);
+ useLayoutEffect(()=>{if(open&&!ref.current?.open)ref.current?.showModal();if(!open&&ref.current?.open){ref.current.close();setReveal(false);}},[open]);
+ const value=reveal&&code&&token?recoveryCode(code,token):'';
+ return <dialog ref={ref} className="tools-dialog" aria-labelledby="player-tools-title" onCancel={e=>{e.preventDefault();onClose();}}><div className="dialog-head"><h2 id="player-tools-title">내 연출·재접속 설정</h2><button className="close" aria-label="설정 닫기" onClick={onClose}>×</button></div><div className="dialog-body"><label>이 기기의 연출<select value={motion} onChange={e=>onMotion(e.target.value as MotionMode)}><option value="full">일반 · 모든 애니메이션</option><option value="fast">빠르게 · 짧은 애니메이션</option><option value="reduced">동작 줄이기 · 결과 위주</option><option value="system">기기 설정 따르기</option></select></label><p>본인 화면에서도 회전과 돈 이동을 보려면 ‘일반’을 선택하세요. 속도 설정은 이 기기에 저장됩니다.</p>{code&&<section className="recovery-section"><h3>내 말로 다시 접속</h3><p>창을 닫아도 이 브라우저에서 복귀할 수 있습니다. 다른 기기에서는 복구코드로 같은 말에 접속하세요. 방은 생성 후 24시간 유지됩니다.</p><button className="button secondary" onClick={()=>setReveal(v=>!v)}>{reveal?'복구코드 숨기기':'내 복구코드 보기'}</button>{reveal&&<><label>내 복구코드<input className="recovery-code" readOnly value={value} onFocus={e=>e.target.select()}/></label><p className="recovery-warning">복구코드가 있으면 내 말로 접속할 수 있습니다. 친구에게는 방 코드만 공유하세요.</p><button className="button primary" onClick={async()=>{try{await navigator.clipboard.writeText(value);setCopied(true);}catch{setCopied(false);}}}>{copied?'복사했습니다':'복구코드 복사'}</button></>}</section>}</div></dialog>;
+}

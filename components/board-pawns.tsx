@@ -12,7 +12,7 @@ export function BoardPawns({players,frame}:{players:Player[];frame:GameFrame}){
  return <div ref={layer} className={'pawn-layer '+(frame.reduced?'motion-reduced':'')} aria-label="플레이어 말">
   {players.filter(p=>!p.out).map(p=>{const pos=frame.positions[p.id]??p.pos,point=points[pos];const peers=players.filter(q=>!q.out&&(frame.positions[q.id]??q.pos)===pos),index=peers.findIndex(q=>q.id===p.id);const offset=peers.length>1?(index-(peers.length-1)/2)*14:0;const moving=event?.kind==='move'&&event.playerId===p.id,arrived=event?.kind==='land'&&event.playerId===p.id;
    return <div key={p.id} data-player={p.id} data-position={pos} className={'board-pawn '+(moving?'pawn-travelling ':'')+(moving&&event.mode!=='walk'?'pawn-flying ':'')+(arrived?'pawn-arrived':'')} style={{left:(point?.x||50)+'%',top:(point?.y||50)+'%','--pawn-offset':offset+'px','--pawn-color':PLAYER_COLORS[p.color]} as CSSProperties} title={p.name+' · '+BOARD[pos].name} aria-label={p.name+' · '+BOARD[pos].name}>
-    <span className="pawn-base"/><PlayerCharacter color={p.color}/><span className="pawn-name">{p.name}</span>
+    <span className="pawn-base"/><PlayerCharacter color={p.color} character={p.character}/><span className="pawn-name">{p.name}</span>
    </div>;
   })}
  </div>;

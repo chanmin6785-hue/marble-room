@@ -1,8 +1,8 @@
 import {useId} from 'react';
 export const CHARACTER_NAMES=['여우','펭귄','곰','고양이'];
 export const PLAYER_COLORS=['#ef7672','#59b6fa','#ffd166','#b597f6'];
-export function PlayerCharacter({color,className=''}:{color:number;className?:string}){
- const id=useId().replace(/:/g,'');const n=((color%4)+4)%4,fur=['#f48a60','#327899','#dfac53','#b499db'][n];
+export function PlayerCharacter({color,character,className=''}:{color:number;character?:number;className?:string}){
+ const id=useId().replace(/:/g,'');const n=(((character??color)%4)+4)%4,fur=['#f48a60','#327899','#dfac53','#b499db'][n];
  return <svg viewBox="0 0 64 76" className={'player-character '+className} role="img" aria-label={CHARACTER_NAMES[n]+' 여행자'}>
   <defs><linearGradient id={id} x2=".8" y2="1"><stop stopColor={fur}/><stop offset="1" stopColor={PLAYER_COLORS[n]}/></linearGradient></defs>
   <ellipse cx="32" cy="70" rx="21" ry="4" fill="#092d34" opacity=".2"/>

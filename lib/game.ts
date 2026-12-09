@@ -1,20 +1,21 @@
 import { BOARD, KEYS, money } from './data.ts';
 import type {DiceRollEvent} from './dice-presentation.ts';
+import {updateAnalytics,type Analytics} from './analytics.ts';
 import {recordEvent,type GameEvent} from './game-events.ts';
 import {secureRandom,rollDice,type RNG} from './random.ts';
 export {secureRandom,type RNG} from './random.ts';
 export class GameError extends Error { status:number;constructor(message:string,status=400){super(message);this.status=status;} }
-export type Player={id:string;name:string;color:number;developmentTravel?:number;ready:boolean;consent:boolean;cash:number;pos:number;laps:number;island:number;flight:boolean;cards:number[];debt:number;dueLap:number;loanUsed:boolean;out:boolean};
+export type Player={id:string;name:string;color:number;character?:number;bot?:boolean;developmentTravel?:number;ready:boolean;consent:boolean;cash:number;pos:number;laps:number;island:number;flight:boolean;cards:number[];debt:number;dueLap:number;loanUsed:boolean;out:boolean};
 export type Estate={owner:string;villa:number;building:number;hotel:number};
 type Effect={mode?:'walk'|'flight'|'teleport';t:string;from?:string;to?:string;amount?:number;kind?:string;target?:number;steps?:number;salary?:boolean;free?:boolean;card?:number};
 type Decision={kind:'auction'|'talent'|'loan'|'trade';by:string;amount?:number;target?:string;card?:number;votes:Record<string,boolean>};
-export type State={code:string;host:string;players:Player[];stage:'lobby'|'draft'|'auction'|'build'|'play'|'ended';phase:1|2;mode:'ordinary'|'option';draftDirection?:1|-1;minutes:number;created:number;deadline:number;turn:number;step:string;double:boolean;dice:number[];lastRoll?:DiceRollEvent;events?:GameEvent[];eventSeq?:number;estates:Record<number,Estate>;deck:number[];effects:Effect[];payment:Effect|null;decision:Decision|null;auction:{ids:number[];offers:Record<string,boolean>}|null;built:string[];fund:number;lastCard:number|null;history:{id:number;text:string}[];seq:number;ranking:{id:string;total:number}[];closed:boolean};
+export type State={analytics?:Analytics;botAfter?:number;code:string;host:string;players:Player[];stage:'lobby'|'draft'|'auction'|'build'|'play'|'ended';phase:1|2;mode:'ordinary'|'option';draftDirection?:1|-1;minutes:number;created:number;deadline:number;turn:number;step:string;double:boolean;dice:number[];lastRoll?:DiceRollEvent;events?:GameEvent[];eventSeq?:number;estates:Record<number,Estate>;deck:number[];effects:Effect[];payment:Effect|null;decision:Decision|null;auction:{ids:number[];offers:Record<string,boolean>}|null;built:string[];fund:number;lastCard:number|null;history:{id:number;text:string}[];seq:number;ranking:{id:string;total:number}[];closed:boolean};
 export type Action={type:string;[key:string]:unknown};
 function requireGame(v:unknown,msg:string):asserts v {if(!v)throw new GameError(msg);}
 function log(s:State,text:string){s.history.push({id:++s.seq,text});if(s.history.length>100)s.history.shift();}
 export const active=(s:State)=>s.players.filter(p=>!p.out);
 const player=(s:State,id:string)=>{const p=s.players.find(p=>p.id===id);if(!p)throw new GameError('방 참가자가 아닙니다.',403);return p;};
-function cash(s:State,p:Player,amount:number,reason:string,to?:string){p.cash+=amount;if(to)player(s,to).cash-=amount;if(amount)recordEvent(s,{kind:'money',playerId:p.id,amount,reason,...(to?{to}:{})});}
+function cash(s:State,p:Player,amount:number,reason:string,to?:string,tile?:number){p.cash+=amount;if(to)player(s,to).cash-=amount;if(amount)recordEvent(s,{kind:'money',playerId:p.id,amount,reason,...(to?{to}:{}),...(tile!==undefined?{tile}:{})});}
 const owner=(s:State,id:number)=>s.estates[id]?.owner;
 const roll=rollDice;
 function shuffle(rng:RNG){const a=KEYS.map(c=>c.id);for(let i=a.length-1;i>0;i--){const j=rng(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
@@ -40,7 +41,7 @@ function charge(s:State,e:Effect){const p=player(s,e.from!);if(p.out)return;if(e
  if(e.kind==='toll'&&p.cash>=amount&&!p.cards.some(c=>c===13||c===26)){settlePayment(s,p,e);return;}
  s.payment={...e};s.step='pay';log(s,`${p.name}: ${e.kind==='toll'?'통행료':e.kind==='loan'?'대출 상환':'납부'} ${money(amount)}${e.to?' · '+player(s,e.to).name+' 님에게':''}`);
 }
-function settlePayment(s:State,p:Player,e:Effect){const amount=e.amount!;cash(s,p,-amount,e.kind==='toll'?'통행료':e.kind==='fund'?'복지기금 납부':e.kind==='loan'?'대출 상환':e.kind==='birthday'?'생일 축하금':'은행 납부',e.to&&!player(s,e.to).out?e.to:undefined);if(e.kind==='fund')s.fund+=amount;if(e.kind==='loan')p.debt-=amount;log(s,`${p.name} 님이 ${e.kind==='toll'?'통행료':e.kind==='loan'?'대출 상환금':'납부금'} ${money(amount)}을 ${e.to&&!player(s,e.to).out?player(s,e.to).name+' 님에게':e.kind==='fund'?'사회복지기금에':'은행에'} 지불했습니다.`);}
+function settlePayment(s:State,p:Player,e:Effect){const amount=e.amount!;cash(s,p,-amount,e.kind==='toll'?'통행료':e.kind==='fund'?'복지기금 납부':e.kind==='loan'?'대출 상환':e.kind==='birthday'?'생일 축하금':'은행 납부',e.to&&!player(s,e.to).out?e.to:undefined,e.target);if(e.kind==='fund')s.fund+=amount;if(e.kind==='loan')p.debt-=amount;log(s,`${p.name} 님이 ${e.kind==='toll'?'통행료':e.kind==='loan'?'대출 상환금':'납부금'} ${money(amount)}을 ${e.to&&!player(s,e.to).out?player(s,e.to).name+' 님에게':e.kind==='fund'?'사회복지기금에':'은행에'} 지불했습니다.`);}
 function resolveCard(s:State,p:Player,id:number){const c=KEYS.find(c=>c.id===id)!;s.lastCard=id;recordEvent(s,{kind:'key',playerId:p.id,card:id});log(s,`${p.name} 님의 황금열쇠: ${c.name}`);if(c.kind==='escape'||c.kind==='pass'){p.cards.push(id);return;}s.deck.push(id);
  if(c.kind==='gain'){cash(s,p,c.value!,'황금열쇠');log(s,`${money(c.value!)}을 은행에서 받았습니다.`);}
  if(c.kind==='pay')s.effects.push({t:'charge',from:p.id,amount:c.value,kind:'bank'});
@@ -54,7 +55,7 @@ function resolveCard(s:State,p:Player,id:number){const c=KEYS.find(c=>c.id===id)
  if(c.kind==='space'){s.effects.push({t:'move',from:p.id,target:30,salary:true},{t:'land',from:p.id,free:true});}
  if(c.kind==='world'){s.effects.push({t:'move',from:p.id,steps:40,salary:true},{t:'fund',from:p.id});}
  if(c.kind==='travel'){
-  s.effects.push({t:'move',from:p.id,target:c.via,salary:true});const own=owner(s,c.via!);if(own&&own!==p.id)s.effects.push({t:'charge',from:p.id,to:own,amount:BOARD[c.via!].rent[0],kind:'toll'});
+  s.effects.push({t:'move',from:p.id,target:c.via,salary:true});const own=owner(s,c.via!);if(own&&own!==p.id)s.effects.push({t:'charge',from:p.id,to:own,amount:BOARD[c.via!].rent[0],kind:'toll',target:c.via});
   pushMove(s,p.id,c.target!);
  }
 }
@@ -67,10 +68,10 @@ function drain(s:State){while(s.effects.length&&!s.payment&&!s.decision&&s.stage
  if(e.t==='land'){
   const t=BOARD[p!.pos];recordEvent(s,{kind:'land',playerId:p!.id,tile:t.id});log(s,`${p!.name} 님이 ${t.name}에 도착했습니다.`);
   if(t.type==='city'){
-   const own=owner(s,t.id);if(!own){s.step='buy';return;}if(own===p!.id)log(s,'내 도시입니다. 첫 땅 취득 후 한 바퀴를 완주하면 자기 차례에 건설할 수 있습니다.');else{const amount=toll(s,t.id);if(amount)s.effects.unshift({t:'charge',from:p!.id,to:own,amount,kind:'toll'});else log(s,player(s,own).name+' 님이 첫 땅 취득 후 한 바퀴를 완주하지 않아 통행료가 없습니다.');}
+   const own=owner(s,t.id);if(!own){s.step='buy';return;}if(own===p!.id)log(s,'내 도시입니다. 첫 땅 취득 후 한 바퀴를 완주하면 자기 차례에 건설할 수 있습니다.');else{const amount=toll(s,t.id);if(amount)s.effects.unshift({t:'charge',from:p!.id,to:own,amount,kind:'toll',target:t.id});else log(s,player(s,own).name+' 님이 첫 땅 취득 후 한 바퀴를 완주하지 않아 통행료가 없습니다.');}
   }else if(t.type==='key'){const card=s.deck.shift();requireGame(card,'황금열쇠 카드가 없습니다.');s.effects.unshift({t:'card',from:p!.id,card});}
   else if(t.special==='island'){p!.island=3;s.double=false;}
-  else if(t.special==='space'){p!.flight=true;s.double=false;if(!e.free){const own=owner(s,32);if(own&&own!==p!.id)s.effects.unshift({t:'charge',from:p!.id,to:own,amount:200000,kind:'toll'});}}
+  else if(t.special==='space'){p!.flight=true;s.double=false;if(!e.free){const own=owner(s,32);if(own&&own!==p!.id)s.effects.unshift({t:'charge',from:p!.id,to:own,amount:200000,kind:'toll',target:32});}}
   else if(t.special==='fund')s.effects.unshift({t:'fund',from:p!.id});
   else if(t.special==='donate')s.effects.unshift({t:'charge',from:p!.id,amount:150000,kind:'fund'});
  }
@@ -96,14 +97,17 @@ function normalizeArrivalRule(s:State){
   s.step=s.players[s.turn]?.flight?'flight':'roll';s.double=false;
  }
 }
-export function act(input:State,id:string,a:Action,rng:RNG=secureRandom,now=Date.now()):State{
+function applyAction(input:State,id:string,a:Action,rng:RNG=secureRandom,now=Date.now()):State{
  const s=structuredClone(input);normalizeArrivalRule(s);normalizeDevelopment(s);const p=player(s,id);if(s.deadline&&now>=s.deadline&&s.stage!=='ended'){finish(s);return s;}
  if(['draftBuy','auctionOffer','proposeAuction','built'].includes(a.type))throw new GameError('증서 선택·경매 구입은 사용할 수 없습니다. 말이 해당 도시에 도착하면 구입하세요.');
+ if(a.type==='character'){requireGame(s.stage==='lobby','캐릭터는 대기실에서 선택할 수 있습니다.');const c=Number(a.character);requireGame(Number.isInteger(c)&&c>=0&&c<4,'캐릭터를 확인해 주세요.');p.character=c;return s;}
+ if(a.type==='addBot'){requireGame(s.stage==='lobby'&&s.host===id,'방장만 대기실에서 AI를 추가할 수 있습니다.');const color=[0,1,2,3].find(c=>!s.players.some(p=>p.color===c));requireGame(color!==undefined,'방이 가득 찼습니다.');const bot=newPlayer('bot-'+s.seq+'-'+color,'AI '+['여우','펭귄','곰','고양이'][color],color);bot.bot=true;bot.ready=true;bot.consent=true;addPlayer(s,bot);return s;}
+ if(a.type==='removeBot'){requireGame(s.stage==='lobby'&&s.host===id,'방장만 대기실에서 AI를 내보낼 수 있습니다.');requireGame(s.players.some(q=>q.id===a.target&&q.bot),'AI 참가자를 선택해 주세요.');s.players=s.players.filter(q=>q.id!==a.target);log(s,'AI 참가자를 내보냈습니다.');return s;}
  if(a.type==='leave'){
   requireGame(s.stage==='lobby','진행 중에는 파산 선언을 이용해 주세요.');s.players=s.players.filter(q=>q.id!==id);if(s.host===id)s.host=s.players[0]?.id||'';if(!s.players.length){s.closed=true;s.stage='ended';}log(s,`${p.name} 님이 나갔습니다.`);return s;
  }
  if(a.type==='ready'){requireGame(s.stage==='lobby','대기실에서만 준비할 수 있습니다.');requireGame(a.consent===true,'자료 확인 안내에 동의해 주세요.');p.consent=true;p.ready=!p.ready;return s;}
- if(a.type==='settings'){requireGame(s.stage==='lobby'&&s.host===id,'방장만 대기실 설정을 바꿀 수 있습니다.');requireGame(a.mode==='ordinary','현재 게임은 도시에 직접 도착해서 구입하는 방식만 지원합니다.');requireGame([0,30,60,90,120].includes(Number(a.minutes)),'제한시간을 확인해 주세요.');s.mode='ordinary';s.minutes=Number(a.minutes);s.players.forEach(q=>{q.ready=false;});return s;}
+ if(a.type==='settings'){requireGame(s.stage==='lobby'&&s.host===id,'방장만 대기실 설정을 바꿀 수 있습니다.');requireGame(a.mode==='ordinary','현재 게임은 도시에 직접 도착해서 구입하는 방식만 지원합니다.');requireGame([0,30,60,90,120].includes(Number(a.minutes)),'제한시간을 확인해 주세요.');s.mode='ordinary';s.minutes=Number(a.minutes);s.players.forEach(q=>{q.ready=!!q.bot;q.consent=!!q.bot;});return s;}
  if(a.type==='start'){
   requireGame(s.stage==='lobby'&&s.host===id,'방장만 시작할 수 있습니다.');requireGame(s.players.length>=2,'2명 이상이 필요합니다.');requireGame(s.players.every(q=>q.ready&&q.consent),'모두 자료 안내를 확인하고 준비해 주세요.');s.players.forEach(q=>q.cash=s.players.length===2?5860000:2930000);s.deck=shuffle(rng);s.stage='play';s.deadline=s.minutes?now+s.minutes*60000:0;log(s,`도시에 도착해서 땅을 구입하는 게임을 시작합니다. 건설·통행료는 첫 땅 취득 후 한 바퀴 완주부터 가능합니다.`);return s;
  }
@@ -155,4 +159,5 @@ export function act(input:State,id:string,a:Action,rng:RNG=secureRandom,now=Date
  if(a.type==='end'){requireGame(s.step==='end','도착한 칸의 처리를 먼저 마쳐 주세요.');endTurn(s);return s;}
  throw new GameError('이 상황에서 할 수 없는 행동입니다.');
 }
+export function act(input:State,id:string,a:Action,rng:RNG=secureRandom,now=Date.now()):State{const s=applyAction(input,id,a,rng,now);updateAnalytics(input,s,id,a,now);s.botAfter=now+1500;return s;}
 export function view(s:State){const state=structuredClone(s);normalizeArrivalRule(state);const {deck,effects,...rest}=state;return {...rest,keyCount:deck.length};}
